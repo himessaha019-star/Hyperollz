@@ -1,0 +1,103 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'abirsahaa44@gmail.com';
+    }
+
+    function validAnime() {
+      return request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.category in ['Trending', 'Isekai', 'Romance', 'Action', 'Fantasy']
+        && request.resource.data.posterUrl is string
+        && (!('categories' in request.resource.data)
+          || (request.resource.data.categories is list
+            && request.resource.data.categories.size() > 0
+            && request.resource.data.categories.size() <= 5
+            && request.resource.data.categories.hasOnly(['Trending', 'Isekai', 'Romance', 'Action', 'Fantasy'])));
+    }
+
+    function validUserProfile(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.uid == userId
+        && request.auth.token.email != null
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
+        && request.resource.data.displayName is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.lastLoginAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.lastLoginAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'lastLoginAt', 'updatedAt']);
+    }
+
+    match /anime/{animeId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && validAnime()
+        && (!('categoryRanks' in request.resource.data) || request.resource.data.categoryRanks is map)
+        && (!('stream480p' in request.resource.data) || request.resource.data.stream480p is string)
+        && (!('stream720p' in request.resource.data) || request.resource.data.stream720p is string)
+        && (!('seasons' in request.resource.data) || request.resource.data.seasons is list)
+        && (!('showInTop20' in request.resource.data) || request.resource.data.showInTop20 is bool)
+        && (!('heroImageUrl' in request.resource.data) || request.resource.data.heroImageUrl is string)
+        && (!('offlineDownloadCoverUrl' in request.resource.data) || request.resource.data.offlineDownloadCoverUrl is string)
+        && (!('heroRank' in request.resource.data)
+          || (request.resource.data.heroRank is int
+            && request.resource.data.heroRank >= 0
+            && request.resource.data.heroRank <= 20));
+      allow delete: if isAdmin();
+    }
+
+    match /searchSettings/{settingsId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && settingsId == 'discovery'
+        && request.resource.data.keys().hasOnly(['everyoneIsSearching', 'mostSearchedAnimeIds'])
+        && request.resource.data.everyoneIsSearching is list
+        && request.resource.data.mostSearchedAnimeIds is list
+        && request.resource.data.mostSearchedAnimeIds.size() <= 10;
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow read: if isAdmin();
+      allow create: if validUserProfile(userId);
+      allow update: if validUserProfile(userId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /premiumMembers/{userId} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+      allow create, update: if isAdmin()
+        && request.resource.data.uid == userId
+        && request.resource.data.isPremium is bool
+        && request.resource.data.expiresAt is timestamp;
+      allow delete: if isAdmin();
+    }
+
+    match /heroBanners/{heroId} {
+      allow read: if true;
+      allow create: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.imageUrl is string
+        && request.resource.data.videoUrl is string
+        && request.resource.data.rank is int
+        && request.resource.data.rank >= 1
+        && request.resource.data.rank <= 20;
+      allow update: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.imageUrl is string
+        && request.resource.data.videoUrl is string
+        && request.resource.data.rank is int
+        && request.resource.data.rank >= 1
+        && request.resource.data.rank <= 20;
+      allow delete: if isAdmin();
+    }
+  }
+}
